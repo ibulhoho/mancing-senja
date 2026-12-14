@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Mancing Senja — Danau Terakhir</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:Georgia,'Times New Roman',serif;background:#1a1033;color:#fff7e6;overflow:hidden}
+#wrap{position:relative;width:100vw;height:100dvh;max-width:520px;margin:0 auto;background:#000}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.panel{position:absolute;background:rgba(26,16,51,.82);border:1px solid rgba(255,205,130,.45);border-radius:14px;backdrop-filter:blur(4px)}
+#hud{top:10px;left:10px;right:10px;padding:9px 12px;display:flex;justify-content:space-between;align-items:center;z-index:5}
+#hud b{font-size:17px;letter-spacing:.5px}
+#hud .sub{font-size:11px;opacity:.85;font-style:italic}
+.chip{background:rgba(255,183,77,.16);border:1px solid rgba(255,205,130,.5);padding:4px 9px;border-radius:999px;font-size:13px;white-space:nowrap}
+#msg{top:74px;left:50%;transform:translateX(-50%);padding:7px 14px;font-size:15px;font-style:italic;z-index:5;text-align:center;max-width:92%;transition:opacity .3s}
+#bottom{left:10px;right:10px;bottom:10px;padding:10px;z-index:5}
+#meterWrap{height:18px;background:rgba(255,255,255,.14);border-radius:999px;overflow:hidden;position:relative;margin-bottom:9px;border:1px solid rgba(255,255,255,.25)}
+#meterZone{position:absolute;top:0;bottom:0;background:rgba(105,240,174,.55)}
+#meterFill{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,#ffd54f,#ff8a65,#e53935)}
+#meterLabel{font-size:11px;text-align:center;margin:-5px 0 7px;opacity:.9;letter-spacing:1px}
+.row{display:flex;gap:8px}
+button{flex:1;border:0;border-radius:12px;padding:13px 6px;font-family:inherit;font-size:16px;font-weight:bold;cursor:pointer;color:#2b1600;background:linear-gradient(180deg,#ffd98a,#ffb74d);box-shadow:0 3px 0 #a8641b}
+button:active{transform:translateY(2px);box-shadow:0 1px 0 #a8641b}
+button.small{font-size:13px;padding:10px 4px;background:linear-gradient(180deg,#b39ddb,#7e57c2);color:#fff;box-shadow:0 3px 0 #4527a0}
+button:disabled{opacity:.45}
+#sheet{inset:64px 12px 108px 12px;padding:16px;z-index:8;display:none;overflow-y:auto}
+#sheet h2{margin:0 0 4px;font-size:21px}
+#sheet .hint{font-style:italic;opacity:.85;font-size:13px;margin-bottom:12px}
+.fishRow,.shopRow{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 10px;margin-bottom:7px;background:rgba(255,255,255,.07);border-radius:10px;font-size:14px}
+.rar-common{color:#cfd8dc}.rar-uncommon{color:#81c784}.rar-rare{color:#64b5f6}.rar-epic{color:#ba68c8}.rar-legendary{color:#ffd54f}
+#catchCard{left:50%;top:34%;transform:translate(-50%,-50%) scale(.9);padding:20px 26px;text-align:center;z-index:9;display:none;min-width:240px;transition:transform .25s}
+#catchCard .big{font-size:52px;line-height:1}
+#catchCard h2{margin:6px 0 2px}
+#catchCard p{margin:3px 0;font-style:italic}
+#bite{position:absolute;z-index:6;font-size:44px;font-weight:bold;color:#ff5252;text-shadow:0 2px 0 #fff;display:none;animation:pop .35s infinite alternate}
+@keyframes pop{from{transform:scale(1)}to{transform:scale(1.25)}}
+</style>
+</head>
+<body>
+<div id="wrap">
+<canvas id="c"></canvas>
+<div id="hud" class="panel">
+  <div><b>🎣 Mancing Senja</b><div class="sub" id="dayLabel">Hari 1 · Danau Terakhir</div></div>
+  <div style="display:flex;gap:6px"><span class="chip" id="coinChip">🪙 0</span><span class="chip" id="catchChip">🐟 0</span><span class="chip" id="timeChip">☀️ 3:00</span></div>
+</div>
+<div id="msg" class="panel">Senja turun pelan di Danau Terakhir. Lempar kailmu.</div>
+<div id="bite">!</div>
+<div id="catchCard" class="panel"><div class="big" id="catchEmoji">🐟</div><h2 id="catchName">Ikan</h2><p id="catchMeta"></p><p id="catchValue"></p></div>
+<div id="sheet" class="panel"></div>
+<div id="bottom" class="panel">
+  <div id="meterWrap"><div id="meterZone"></div><div id="meterFill"></div></div>
+  <div id="meterLabel">TEKAN LEMPAR, LALU TEKAN LAGI UNTUK MENGUNCI TENAGA</div>
+  <div class="row">
+    <button id="mainBtn">🎣 LEMPAR</button>
+  </div>
+  <div class="row" style="margin-top:8px">
+    <button class="small" id="logBtn">📖 Buku Catatan</button>
+    <button class="small" id="shopBtn">🏪 Warung Danau</button>
+    <button class="small" id="soundBtn">🔊 Suara</button>
+  </div>
+</div>
+</div>
+<script>
+"use strict";
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+let W=0,H=0,DPR=1;
+function resize(){const r=cv.parentElement.getBoundingClientRect();DPR=Math.min(devicePixelRatio||1,2);W=r.width;H=r.height;cv.width=W*DPR;cv.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0);}
+addEventListener('resize',resize);resize();
+const $=id=>document.getElementById(id);
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),rnd=(a,b)=>a+Math.random()*(b-a);
+const SPECIES=[
+ {name:'Ikan Wader Senja',emoji:'🐟',rar:'common',base:6,w:[0.1,0.5],col:'#b0bec5'},
+ {name:'Lele Lumpur',emoji:'🐠',rar:'common',base:10,w:[0.4,1.6],col:'#8d6e63'},
+ {name:'Nila Danau',emoji:'🐡',rar:'uncommon',base:18,w:[0.5,2.2],col:'#81c784'},
+ {name:'Gabus Rawa',emoji:'🐟',rar:'uncommon',base:26,w:[0.8,3.2],col:'#558b2f'},
+ {name:'Belida Perak',emoji:'🐠',rar:'rare',base:48,w:[1,4.5],col:'#90caf9'},
+ {name:'Arwana Emas',emoji:'🐠',rar:'epic',base:110,w:[1.5,6],col:'#ffb300'},
+ {name:'Lele Raksasa Penunggu Danau',emoji:'🦈',rar:'legendary',base:300,w:[8,22],col:'#7e57c2'}];
+const RARW={common:55,uncommon:27,rare:11,epic:5,legendary:2};
+let S={coins:20,caught:0,day:1,dayTime:180,log:{},rod:1,bait:1,reel:1,sound:true,dayValue:0,dayCaught:0};
+try{const s=localStorage.getItem('mancing-senja');if(s)S=Object.assign(S,JSON.parse(s));}catch(e){}
+function save(){try{localStorage.setItem('mancing-senja',JSON.stringify(S));}catch(e){}}
+let state='idle'; // idle,power,wait,bite,reel,caught
+let power=0,powerDir=1,bob={x:0,y:0},castDist=0,biteAt=0,biteWindow=0,tension=0,fishStamina=0,fish=null,holding=false,t=0,ripples=[],splashes=[];
+const fishes=Array.from({length:9},(_,i)=>({x:Math.random(),y:rnd(.62,.9),sp:rnd(.008,.025)*(i%2?1:-1),ph:rnd(0,6.28),s:rnd(.7,1.5)}));
+const birds=Array.from({length:5},(_,i)=>({x:Math.random(),y:rnd(.08,.24),sp:rnd(.01,.02),ph:i}));
+let AC=null;
+function beep(f,d,type='sine',g=.12){if(!S.sound)return;try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();const o=AC.createOscillator(),gn=AC.createGain();o.type=type;o.frequency.value=f;gn.gain.setValueAtTime(g,AC.currentTime);gn.gain.exponentialRampToValueAtTime(.001,AC.currentTime+d);o.connect(gn).connect(AC.destination);o.start();o.stop(AC.currentTime+d);}catch(e){}}
+function msg(m){$('msg').textContent=m;}
+function hud(){$('coinChip').textContent='🪙 '+S.coins;$('catchChip').textContent='🐟 '+S.caught;$('dayLabel').textContent='Hari '+S.day+' · Danau Terakhir';
+ const m=Math.floor(S.dayTime/60),s=Math.floor(S.dayTime%60);$('timeChip').textContent=(S.dayTime>60?'☀️ ':'🌇 ')+m+':'+String(s).padStart(2,'0');}
+function meter(v,zone,label){$('meterFill').style.width=(v*100)+'%';
+ if(zone){$('meterZone').style.left=(zone[0]*100)+'%';$('meterZone').style.width=((zone[1]-zone[0])*100)+'%';$('meterZone').style.display='block';}
+ else $('meterZone').style.display='none';
+ if(label)$('meterLabel').textContent=label;}
+function pickSpecies(dist){
+ const luck=dist*.9+(S.rod-1)*.18;
+ let pool=[];SPECIES.forEach(sp=>{let w=RARW[sp.rar];if(sp.rar==='rare')w*=1+luck;if(sp.rar==='epic')w*=1+luck*1.8;if(sp.rar==='legendary')w*=1+luck*2.6;if(sp.rar==='common')w*=1-dist*.35;pool.push([sp,w]);});
+ let tot=pool.reduce((a,p)=>a+p[1],0),r=Math.random()*tot;
+ for(const[sp,w]of pool){if((r-=w)<=0)return sp;}return SPECIES[0];}
+function startPower(){if(state!=='idle')return;state='power';power=0;powerDir=1;$('mainBtn').textContent='💪 KUNCI TENAGA!';msg('Seberapa jauh senja ini kau kejar?');beep(440,.12);}
+function cast(){state='wait';castDist=power;
+ bob.x=W*(.42+power*.5);bob.y=H*(.60+power*.16);
+ ripples.push({x:bob.x,y:bob.y,r:4,a:1});splash(bob.x,bob.y,10);
+ $('mainBtn').textContent='⏳ MENUNGGU…';$('mainBtn').disabled=true;
+ meter(0,null,'UMPAN DI AIR — TUNGGU TANDA "!"');
+ msg(power>.8?'Lemparan jauh! Air dalam, ikan besar…':power>.45?'Plung. Riaknya bagus.':'Dekat dermaga. Ikan kecil pun rezeki.');
+ beep(300,.15,'sine',.1);setTimeout(()=>beep(180,.2,'sine',.08),180);
+ biteAt=t+rnd(2.2,6.5)/(1+(S.bait-1)*.35);}
+function splash(x,y,n){for(let i=0;i<n;i++)splashes.push({x,y,vx:rnd(-55,55),vy:rnd(-120,-30),life:rnd(.3,.7)});}
+function startBite(){state='bite';biteWindow=t+1.15;$('bite').style.display='block';
+ $('bite').style.left=(bob.x-8)+'px';$('bite').style.top=(bob.y-58)+'px';
+ $('mainBtn').disabled=false;$('mainBtn').textContent='⚡ TARIK SEKARANG!';
+ msg('Ada yang menyambar!');beep(880,.15,'square',.08);setTimeout(()=>beep(1174,.18,'square',.08),140);
+ ripples.push({x:bob.x,y:bob.y,r:6,a:1});}
+function startReel(){state='reel';$('bite').style.display='none';
+ const sp=pickSpecies(castDist);const wt=rnd(sp.w[0],sp.w[1]);
+ fish={sp,wt,value:Math.round(sp.base*(0.7+wt/sp.w[1]*0.9))};
+ fishStamina=clamp(.45+wt*.09+(sp.rar==='legendary'?.5:sp.rar==='epic'?.3:0),.45,1.6);
+ tension=.45;$('mainBtn').textContent='🎣 TAHAN / LEPAS — JAGA DI ZONA HIJAU';
+ msg('Berat! '+sp.name+' melawan…');beep(520,.2,'triangle',.12);}
+function catchFish(){state='caught';S.coins+=fish.value;S.caught++;S.dayCaught++;S.dayValue+=fish.value;
+ const key=fish.sp.name;const prev=S.log[key]||{count:0,best:0};prev.count++;prev.best=Math.max(prev.best,fish.wt);S.log[key]=prev;save();hud();
+ splash(bob.x,bob.y,26);beep(659,.15);setTimeout(()=>beep(784,.15),130);setTimeout(()=>beep(1046,.3),270);
+ $('catchEmoji').textContent=fish.sp.emoji;$('catchName').textContent=fish.sp.name;
+ $('catchName').className='rar-'+fish.sp.rar;
+ $('catchMeta').textContent=fish.wt.toFixed(2)+' kg · '+fish.sp.rar.toUpperCase()+' · tangkapan ke-'+S.caught;
+ $('catchValue').textContent='Terjual di warung: +🪙 '+fish.value;
+ const card=$('catchCard');card.style.display='block';requestAnimationFrame(()=>card.style.transform='translate(-50%,-50%) scale(1)');
+ $('mainBtn').textContent='🎣 LEMPAR LAGI';meter(0,null,'HASIL HARI INI: 🪙 '+S.dayValue+' · 🐟 '+S.dayCaught);
+ msg(fish.sp.rar==='legendary'?'Penunggu danau… dan kau yang menang.':'Senja yang tidak sia-sia.');}
+function escape(reason){state='idle';$('bite').style.display='none';fish=null;
+ $('mainBtn').disabled=false;$('mainBtn').textContent='🎣 LEMPAR';
+ meter(0,null,'TEKAN LEMPAR, LALU TEKAN LAGI UNTUK MENGUNCI TENAGA');msg(reason);beep(196,.35,'sawtooth',.06);}
+function endDay(){const v=S.dayValue,c=S.dayCaught;S.day++;S.dayTime=180;S.dayValue=0;S.dayCaught=0;save();hud();
+ escape('Hari berganti. Kemarin: '+c+' ikan, 🪙 '+v+'. Danau memberi lagi hari ini.');}
+$('mainBtn').addEventListener('pointerdown',e=>{e.preventDefault();
+ if(state==='idle')startPower();
+ else if(state==='power')cast();
+ else if(state==='bite')startReel();
+ else if(state==='reel')holding=true;
+ else if(state==='caught'){$('catchCard').style.display='none';state='idle';startPower();}
+});
+addEventListener('pointerup',()=>holding=false);
+// keyboard play (desktop): Space/Enter = main button hold/release, L = logbook, B = shop
+addEventListener('keydown',e=>{if(e.repeat)return;
+ if(e.code==='Space'||e.code==='Enter'){e.preventDefault();$('mainBtn').dispatchEvent(new PointerEvent('pointerdown'));}
+ else if(e.code==='KeyL')$('logBtn').click();
+ else if(e.code==='KeyB')$('shopBtn').click();});
+addEventListener('keyup',e=>{if(e.code==='Space'||e.code==='Enter')holding=false;});
+function sheet(html){const sh=$('sheet');if(html===null){sh.style.display='none';return;}sh.innerHTML=html+'<button class="small" style="width:100%;margin-top:10px" onclick="document.getElementById(\'sheet\').style.display=\'none\'">Tutup</button>';sh.style.display='block';}
+$('logBtn').onclick=()=>{let rows=SPECIES.map(sp=>{const l=S.log[sp.name];
+ return '<div class="fishRow"><span>'+sp.emoji+' <b class="rar-'+sp.rar+'">'+sp.name+'</b><br><small>'+sp.rar+'</small></span><span>'+(l?l.count+'× · terbaik '+l.best.toFixed(2)+' kg':'<i>belum pernah</i>')+'</span></div>';}).join('');
+ sheet('<h2>📖 Buku Catatan Pemancing</h2><div class="hint">Hari '+S.day+' · total '+S.caught+' ikan · hari ini 🪙 '+S.dayValue+' dari '+S.dayCaught+' ikan. Lemparan jauh + joran bagus = ikan langka lebih sering datang.</div>'+rows);};
+const SHOP=[{k:'rod',icon:'🎋',name:'Joran Bambu Pilihan',desc:'Ikan langka lebih sering menyambar',base:60},
+ {k:'bait',icon:'🦐',name:'Umpan Udang Hidup',desc:'Ikan lebih cepat menyambar',base:45},
+ {k:'reel',icon:'⚙️',name:'Reel Halus',desc:'Zona hijau lebih lebar, senar lebih sabar',base:55}];
+function shopHTML(){return '<h2>🏪 Warung Danau</h2><div class="hint">Koinmu 🪙 '+S.coins+'. Hasil tangkapan otomatis terjual di sini. Upgrade permanen, tersimpan.</div>'+
+ SHOP.map(it=>{const lv=S[it.k],cost=it.base*lv;return '<div class="shopRow"><span>'+it.icon+' <b>'+it.name+'</b> Lv.'+lv+'<br><small>'+it.desc+'</small></span><button class="small" style="flex:0 0 92px" '+(S.coins<cost?'disabled':'')+' onclick="buy(\''+it.k+'\','+cost+')">Beli 🪙'+cost+'</button></div>';}).join('');}
+window.buy=(k,cost)=>{if(S.coins<cost)return;S.coins-=cost;S[k]++;save();hud();beep(784,.15);sheet(shopHTML());msg('Upgrade terpasang. Danau terasa lebih dekat.');};
+$('shopBtn').onclick=()=>sheet(shopHTML());
+$('soundBtn').onclick=e=>{S.sound=!S.sound;save();e.target.textContent=S.sound?'🔊 Suara':'🔇 Suara';};
+if(!S.sound)$('soundBtn').textContent='🔇 Suara';
+// staged scenes for screenshots: ?demo=wait|reel|log|shop
+const demo=new URLSearchParams(location.search).get('demo');
+if(demo==='wait'||demo==='reel'){castDist=.85;bob.x=W*.84;bob.y=H*.72;state='wait';$('mainBtn').textContent='⏳ MENUNGGU…';$('mainBtn').disabled=true;msg('Lemparan jauh! Air dalam, ikan besar…');
+ if(demo==='reel'){fish={sp:SPECIES[5],wt:4.2,value:165};state='reel';fishStamina=.8;tension=.62;$('mainBtn').disabled=false;$('mainBtn').textContent='🎣 TAHAN / LEPAS — JAGA DI ZONA HIJAU';msg('Berat! Arwana Emas melawan…');}}
+if(demo==='log')$('logBtn').click();
+if(demo==='shop')$('shopBtn').click();
+function draw(){
+ // sky
+ const sky=ctx.createLinearGradient(0,0,0,H*.58);sky.addColorStop(0,'#2b1055');sky.addColorStop(.55,'#7597de');sky.addColorStop(.82,'#ff9a76');sky.addColorStop(1,'#ffd194');
+ ctx.fillStyle=sky;ctx.fillRect(0,0,W,H*.58);
+ // sun
+ const sx=W*.72,sy=H*.47;const sg=ctx.createRadialGradient(sx,sy,4,sx,sy,90);sg.addColorStop(0,'rgba(255,236,170,.95)');sg.addColorStop(.35,'rgba(255,183,77,.75)');sg.addColorStop(1,'rgba(255,138,101,0)');
+ ctx.fillStyle=sg;ctx.beginPath();ctx.arc(sx,sy,90,0,7);ctx.fill();
+ ctx.fillStyle='#ffe9a8';ctx.beginPath();ctx.arc(sx,sy,30,0,7);ctx.fill();
+ // mountains
+ ctx.fillStyle='rgba(58,38,99,.75)';ctx.beginPath();ctx.moveTo(0,H*.58);
+ [[.12,.40],[.28,.52],[.42,.36],[.58,.53],[.74,.42],[.9,.54],[1,.46]].forEach(p=>ctx.lineTo(W*p[0],H*p[1]));
+ ctx.lineTo(W,H*.58);ctx.closePath();ctx.fill();
+ ctx.fillStyle='rgba(38,24,74,.9)';ctx.beginPath();ctx.moveTo(0,H*.58);
+ [[.18,.50],[.36,.56],[.55,.47],[.78,.56],[1,.52]].forEach(p=>ctx.lineTo(W*p[0],H*p[1]));
+ ctx.lineTo(W,H*.58);ctx.closePath();ctx.fill();
+ // birds
+ ctx.strokeStyle='rgba(30,18,60,.8)';ctx.lineWidth=2;
+ birds.forEach(b=>{b.x+=b.sp*.016;if(b.x>1.05)b.x=-.05;const bx=b.x*W,by=b.y*H+Math.sin(t*2+b.ph)*4,f=Math.sin(t*7+b.ph)*5;
+  ctx.beginPath();ctx.moveTo(bx-9,by+f);ctx.quadraticCurveTo(bx-3,by-4,bx,by);ctx.quadraticCurveTo(bx+3,by-4,bx+9,by+f);ctx.stroke();});
+ // water
+ const wat=ctx.createLinearGradient(0,H*.58,0,H);wat.addColorStop(0,'#ff9a76');wat.addColorStop(.18,'#7e57c2');wat.addColorStop(1,'#1a237e');
+ ctx.fillStyle=wat;ctx.fillRect(0,H*.58,W,H*.42);
+ // sun glitter
+ for(let i=0;i<46;i++){const gy=H*.59+((i*37)%(H*.36)),gw=8+((i*53)%38)*(1-(gy/H-.58)),gx=sx+Math.sin(i*12.9+t*1.6)*46*(0.4+(gy/H-.58));
+  ctx.fillStyle='rgba(255,213,79,'+(0.16+0.2*Math.abs(Math.sin(t*2+i)))+')';ctx.fillRect(gx-gw/2,gy,gw,2);}
+ // waves
+ ctx.strokeStyle='rgba(255,255,255,.20)';ctx.lineWidth=1.5;
+ for(let r=0;r<7;r++){ctx.beginPath();for(let x=0;x<=W;x+=14){const y=H*(.62+r*.05)+Math.sin(x*.03+t*1.7+r)*2.4;x===0?ctx.moveTo(x,y):ctx.lineTo(x,y);}ctx.stroke();}
+ // fish shadows
+ fishes.forEach(f=>{f.x+=f.sp*.016;if(f.x>1.08)f.x=-.08;if(f.x<-.08)f.x=1.08;
+  const fx=f.x*W,fy=f.y*H+Math.sin(t*2+f.ph)*5,dir=f.sp>0?1:-1;
+  ctx.save();ctx.translate(fx,fy);ctx.scale(dir*f.s,f.s);ctx.fillStyle='rgba(10,10,50,.38)';
+  ctx.beginPath();ctx.ellipse(0,0,17,6.5,0,0,7);ctx.fill();
+  ctx.beginPath();ctx.moveTo(-15,0);ctx.lineTo(-25,-7+Math.sin(t*6+f.ph)*3);ctx.lineTo(-25,7-Math.sin(t*6+f.ph)*3);ctx.closePath();ctx.fill();ctx.restore();});
+ // ripples
+ ripples=ripples.filter(r=>r.a>0);ripples.forEach(r=>{r.r+=.7;r.a-=.012;ctx.strokeStyle='rgba(255,255,255,'+(r.a*.6)+')';ctx.beginPath();ctx.ellipse(r.x,r.y,r.r,r.r*.32,0,0,7);ctx.stroke();});
+ // dock
+ const dy=H*.66;ctx.fillStyle='#4e342e';ctx.fillRect(0,dy,W*.34,10);
+ ctx.fillStyle='#5d4037';for(let i=0;i<6;i++)ctx.fillRect(i*W*.058,dy-3,W*.05,5);
+ ctx.fillStyle='#3e2723';[.04,.17,.30].forEach(p=>ctx.fillRect(W*p,dy,9,H*.16));
+ // fisherman silhouette
+ const px=W*.20,py=dy;ctx.fillStyle='#160b2e';ctx.strokeStyle='#160b2e';ctx.lineCap='round';
+ ctx.beginPath();ctx.arc(px,py-64,11,0,7);ctx.fill(); // head
+ ctx.fillRect(px-17,py-72,34,5); // hat brim
+ ctx.lineWidth=13;ctx.beginPath();ctx.moveTo(px,py-54);ctx.lineTo(px+3,py-18);ctx.stroke(); // torso
+ ctx.lineWidth=9;ctx.beginPath();ctx.moveTo(px+2,py-20);ctx.lineTo(px-9,py);ctx.moveTo(px+3,py-20);ctx.lineTo(px+15,py);ctx.stroke(); // legs
+ ctx.lineWidth=7;const lean=state==='reel'?Math.sin(t*9)*3:0;
+ ctx.beginPath();ctx.moveTo(px+1,py-48);ctx.lineTo(px+24,py-38+lean);ctx.stroke(); // arm
+ // rod + line
+ const tipX=px+W*.20,tipY=py-118+(state==='reel'?Math.sin(t*9)*5:Math.sin(t*1.4)*2);
+ ctx.strokeStyle='#2b1600';ctx.lineWidth=3.4;ctx.beginPath();ctx.moveTo(px+14,py-34);
+ ctx.quadraticCurveTo(px+W*.12,py-104,tipX,tipY);ctx.stroke();
+ if(state==='wait'||state==='bite'||state==='reel'||state==='caught'){
+  const by=bob.y+Math.sin(t*3.2)*3;
+  ctx.strokeStyle='rgba(255,255,255,.85)';ctx.lineWidth=1.3;ctx.beginPath();ctx.moveTo(tipX,tipY);
+  if(state==='reel')ctx.lineTo(bob.x,by);else ctx.quadraticCurveTo((tipX+bob.x)/2,Math.max(tipY,by)+26,bob.x,by);
+  ctx.stroke();
+  if(state==='reel'&&fish){ // leaping fish on the line
+   const jump=Math.abs(Math.sin(t*2.6)),fx=bob.x,fy=by-jump*66;
+   ctx.save();ctx.translate(fx,fy);ctx.rotate(-.7+jump*.9);ctx.fillStyle=fish.sp.col;
+   ctx.beginPath();ctx.ellipse(0,0,30,11,0,0,7);ctx.fill();
+   ctx.beginPath();ctx.moveTo(-27,0);ctx.lineTo(-44,-13);ctx.lineTo(-44,13);ctx.closePath();ctx.fill();
+   ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(19,-3,3.4,0,7);ctx.fill();ctx.fillStyle='#111';ctx.beginPath();ctx.arc(20,-3,1.8,0,7);ctx.fill();
+   ctx.restore();if(jump<.12&&Math.random()<.5)splash(bob.x,by,5);
+  }else{ // bobber
+   ctx.fillStyle='#e53935';ctx.beginPath();ctx.arc(bob.x,by,6,Math.PI,0);ctx.fill();
+   ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(bob.x,by,6,0,Math.PI);ctx.fill();
+  }
+ }
+ // splashes
+ splashes=splashes.filter(p=>p.life>0);splashes.forEach(p=>{p.life-=.016;p.x+=p.vx*.016;p.y+=p.vy*.016;p.vy+=340*.016;
+  ctx.fillStyle='rgba(255,255,255,.85)';ctx.beginPath();ctx.arc(p.x,p.y,2.1,0,7);ctx.fill();});
+ // reeds
+ ctx.strokeStyle='rgba(20,60,40,.85)';ctx.lineWidth=3;
+ for(let i=0;i<14;i++){const rx=(i%7)*9+4+(i>6?W-58:0),rh=44+((i*29)%36);
+  ctx.beginPath();ctx.moveTo(rx,H);ctx.quadraticCurveTo(rx+Math.sin(t+i)*4,H-rh*.6,rx+Math.sin(t*1.3+i)*7,H-rh);ctx.stroke();}
+}
+let last=performance.now();
+function loop(now){const dt=Math.min(.05,(now-last)/1000);last=now;t+=dt;
+ if(state!=='caught'&&!demo){S.dayTime-=dt;if(S.dayTime<=0)endDay();}
+ if(state==='power'){power+=powerDir*dt*1.15;if(power>1){power=1;powerDir=-1;}if(power<0){power=0;powerDir=1;}
+  meter(power,[.78,1],'TENAGA LEMPARAN — ZONA EMAS = AIR DALAM');}
+ if(state==='wait'&&t>=biteAt&&!demo)startBite();
+ if(state==='bite'&&t>biteWindow)escape('Terlambat… umpannya dibawa pergi. Lempar lagi.');
+ if(state==='reel'&&fish){
+  const zoneW=.34+(S.reel-1)*.05,zone=[.5-zoneW/2,.5+zoneW/2];
+  tension+=((holding?.62:-.5)+Math.sin(t*3.1)*.22)*dt;tension=clamp(tension,0,1);
+  if(tension>=zone[0]&&tension<=zone[1])fishStamina-=dt*(0.34+(S.reel-1)*.05);
+  else if(tension>zone[1])fishStamina-=dt*.10;
+  meter(tension,zone,'STAMINA IKAN '+Math.max(0,Math.round(fishStamina*100))+'% — TAHAN UNTUK MENAIKKAN, LEPAS UNTUK MENURUNKAN');
+  if(tension>=1)escape('Senar putus! Ikan itu bercerita ke teman-temannya.');
+  else if(fishStamina<=0)catchFish();
+ }
+ draw();hud();requestAnimationFrame(loop);}
+hud();requestAnimationFrame(loop);
+</script>
+</body>
+</html>
